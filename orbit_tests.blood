@@ -1,0 +1,50 @@
+namespace null_orbit
+
+test "a distant ray bends by approximately 4M per impact parameter" {
+    let row = Vec.filled<f32>(1025, 0.0)
+    let bend = trace(1000.0, mut row) - 3.141592653589793
+    assert std.f64.abs(bend - 0.004) < 0.00002
+}
+
+test "grazing the photon sphere increases deflection" {
+    let row = Vec.filled<f32>(513, 0.0)
+    let near = trace(5.2, mut row)
+    let far = trace(8.0, mut row)
+    assert near > 6.283185307179586
+    assert near > far
+}
+
+test "a captured ray stops at the horizon" {
+    let row = Vec.filled<f32>(513, 1.0)
+    let end = trace(3.0, mut row)
+    assert end < 0.0
+    assert row[64] > 0.45
+    for i in 69..row.len() { assert row[i] == 0.0 }
+    for u in row { assert u >= 0.0 && u < 0.5 }
+}
+
+test "a grazing ray converges as angular resolution doubles" {
+    let coarse = Vec.filled<f32>(513, 0.0)
+    let fine = Vec.filled<f32>(1025, 0.0)
+    let a = trace(5.21, mut coarse)
+    let b = trace(5.21, mut fine)
+    assert std.f64.abs(a - b) < 0.00001
+}
+
+test "atlas rejects invalid dimensions and stores quadratic samples" {
+    let data = Vec.filled<f32>(1542, 1.0)
+    assert !atlas(12.0, 0, mut data)
+    assert !atlas(12.0, 512, mut data)
+    assert atlas(12.0, 514, mut data)
+    assert data[0] == 0.0 && data[1] == 0.0
+    assert data[514] < 0.0 && data[1028] > 0.0
+    let row = Vec.filled<f32>(513, 0.0)
+    assert data[514] == trace(3.0, mut row).to_f32()
+    assert data[579] == row[64]
+}
+
+test "capture threshold brackets three root three" {
+    let samples = Vec.filled<f32>(513, 0.0)
+    assert trace(5.196, mut samples) < 0.0
+    assert trace(5.197, mut samples) > 0.0
+}

@@ -1,0 +1,66 @@
+namespace null_orbit
+
+// u = M/r. A distant incoming photon starts at u = 0 with du/dphi = M/b.
+@derive(Copy)
+priv struct State { u: f64, v: f64 }
+
+priv fn acceleration(u: f64) -> f64 { u * (3.0 * u - 1.0) }
+
+// Fourth-order Runge-Kutta for the Schwarzschild null orbit equation.
+priv fn step(s: State, h: f64) -> State {
+    let k1 = acceleration(s.u)
+    let v2 = s.v + h * k1 * 0.5
+    let k2 = acceleration(s.u + h * s.v * 0.5)
+    let v3 = s.v + h * k2 * 0.5
+    let k3 = acceleration(s.u + h * v2 * 0.5)
+    let v4 = s.v + h * k3
+    let k4 = acceleration(s.u + h * v3)
+    State {
+        u: s.u + h * (s.v + 2.0 * v2 + 2.0 * v3 + v4) / 6.0,
+        v: s.v + h * (k1 + 2.0 * k2 + 2.0 * k3 + k4) / 6.0,
+    }
+}
+
+// Fill one row of inverse radii. A negative terminal angle means capture.
+// Zero beyond termination keeps the disc shader from drawing phantom crossings.
+@export("trace")
+pub fn trace(b: f64, mut row: [f32]) -> f64 {
+    if row.len() < 2 { return 0.0 }
+    if b <= 0.0 {
+        for x in mut row { x = 0.0 }
+        return 0.0
+    }
+    let h = 12.566370614359172 / (row.len() - 1).to_f64()
+    let s = State { u: 0.0, v: 1.0 / b }
+    row[0] = 0.0
+    for i in 1..row.len() {
+        let next = step(s, h)
+        if next.u >= 0.5 || next.u <= 0.0 {
+            let edge: f64 = if next.u >= 0.5 { 0.5 } else { 0.0 }
+            let frac = (edge - s.u) / (next.u - s.u)
+            for j in i..row.len() { row[j] = 0.0 }
+            let angle = ((i - 1).to_f64() + frac) * h
+            return if edge > 0.0 { -angle } else { angle }
+        }
+        row[i] = next.u.to_f32()
+        s = next
+    }
+    0.0
+}
+
+// One orbit per texture row. Column 0 stores the signed terminal angle.
+// Quadratic spacing gives the strong-lensing region more resolution.
+@export("atlas")
+pub fn atlas(limit: f64, width: u32, mut pixels: [f32]) -> bool {
+    let stride = width.to_u64()
+    if stride < 3 || limit <= 0.0 || pixels.len() % stride != 0 { return false }
+    let rows = pixels.len() / stride
+    if rows < 2 { return false }
+    for i in 0..rows {
+        let q = i.to_f64() / (rows - 1).to_f64()
+        let start = i * stride
+        let angle = trace(limit * q * q, mut pixels[start + 1..start + stride])
+        pixels[start] = angle.to_f32()
+    }
+    true
+}

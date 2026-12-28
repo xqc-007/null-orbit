@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#050609">
+<title>Null Orbit · Schwarzschild ray tracer</title>
+<style>
+*{box-sizing:border-box}
+:root{color-scheme:dark;--gold:#ffbf78;--line:#ffffff28;--mono:ui-monospace,"SFMono-Regular",Consolas,"Liberation Mono",monospace}
+body{margin:0;background:#040509;color:#f7f5ef;font:14px Arial,sans-serif;overflow:hidden;user-select:none}
+#space{width:100%;height:100%;position:absolute;inset:0;touch-action:none;cursor:grab}
+#space:active{cursor:grabbing}
+header,footer{position:absolute;left:0;right:0;display:flex;align-items:center;justify-content:space-between;padding:30px 3.2vw;pointer-events:none;gap:16px}
+header{top:0;background:linear-gradient(#0009,transparent)}
+footer{bottom:0;padding-top:60px;background:linear-gradient(transparent,#020307e6)}
+h1{font-size:21px;letter-spacing:-.9px;font-weight:500;display:flex;gap:12px;align-items:center;margin:0}
+.brand{width:35px;height:35px}
+nav,.controls,.actions,label{display:flex;align-items:center;gap:8px}
+button,.controls,dialog{color:inherit;background:#101216d9;border:1px solid var(--line);backdrop-filter:blur(16px)}
+button,.controls{pointer-events:auto;border-radius:10px}
+button{height:40px;min-width:40px;display:grid;place-items:center;cursor:pointer;padding:0 10px;font:inherit}
+button:hover,button[aria-pressed=true]{background:#33271e;color:var(--gold);border-color:#ffa35088}
+button:focus-visible,input:focus-visible{outline:2px solid var(--gold);outline-offset:4px}
+svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+#inspect{display:flex;gap:8px;padding:0 14px;font-size:13px}
+#status,.caps,small,output{font:11px var(--mono);font-variant-numeric:tabular-nums}
+.caps{color:#c4c3c1;letter-spacing:1.4px;text-transform:uppercase;font-size:10px}
+#status{display:flex;gap:10px;align-items:center;color:#c2c1c0}
+#status:before{display:block;content:"";height:6px;width:6px;background:var(--gold);border-radius:50%;box-shadow:0 0 10px #ffad60}
+.controls{padding:6px 8px;gap:15px;border-radius:14px}
+.controls button{background:transparent;border:0}
+.controls button:hover{color:var(--gold)}
+label{gap:12px}
+input{width:min(11vw,160px);height:21px;cursor:pointer;margin:0;appearance:none;background:transparent}
+input::-webkit-slider-runnable-track{height:2px;background:#ffffff40}
+input::-webkit-slider-thumb{appearance:none;width:11px;height:11px;background:#ffcc8d;border-radius:50%;margin-top:-4.5px}
+input::-moz-range-track{height:2px;background:#ffffff40}
+input::-moz-range-thumb{width:11px;height:11px;background:#ffcc8d;border:0;border-radius:50%}
+output{color:var(--gold);min-width:33px;text-align:right}
+label+label{border-left:1px solid var(--line);padding-left:18px}
+small{color:#b9b9bc;line-height:1.7}
+#hint{text-align:right}
+#probe{position:absolute;left:3.2vw;top:100px;width:254px;padding:17px;border-radius:15px;border:1px solid var(--line);background:#090c11e8;pointer-events:none}
+#chart{width:100%;display:block;margin:8px 0}
+#probe b{color:var(--gold);font-weight:400}
+#probe div{display:flex;justify-content:space-between;align-items:center;font:12px var(--mono)}
+#cross{position:absolute;width:15px;height:15px;border:1px solid white;box-shadow:0 0 0 1px black;border-radius:50%;transform:translate(-50%,-50%);pointer-events:none}
+dialog{padding:26px;max-width:min(420px,92vw);background:#101217f5;border-radius:18px;line-height:1.55;user-select:text}
+dialog::backdrop{background:#0009}
+dialog button{float:right}
+dialog h2{font-size:21px;font-weight:500;letter-spacing:-.6px}
+dialog p{color:#cecdd2}
+code{color:var(--gold)}
+#failure{position:absolute;inset:35% 10% auto;text-align:center;line-height:1.6}
+[hidden]{display:none!important}
+@media(max-width:1020px){#hint{display:none}footer{justify-content:center}#status{position:absolute;bottom:10px;font-size:10px}}
+@media(max-width:640px){
+ header{padding:20px 16px}h1{font-size:18px;gap:7px}.brand{width:29px}
+ #inspect{padding:0 10px}nav{gap:6px}#full{display:none}
+ footer{padding:30px 12px max(32px,env(safe-area-inset-bottom))}
+ .controls{display:grid;grid-template-columns:auto 1fr auto;gap:8px;width:100%;max-width:430px}
+ label{display:grid;grid-template-columns:48px 1fr 34px;gap:7px}input{width:100%;min-width:30px}
+ label+label{padding-left:0;border:0}
+ #pause,#reset{grid-row:1/3}#reset{grid-column:3}
+ #probe{top:76px;left:16px;width:190px;padding:11px}
+ #probe small{font-size:10px}#chart{height:100px}
+}
+@media(max-height:540px){header,footer{padding:10px 18px}#probe{top:56px;width:175px;padding:10px}#status,#hint{display:none}#chart{height:84px}}
+@media(max-width:375px){.brand{display:none}header{padding:16px 10px;gap:6px}#inspect svg{display:none}}
+</style>
+<canvas id="space" aria-label="Rotating black hole accretion disc. Drag to orbit, scroll to zoom."></canvas>
+<header>
+<h1><svg class="brand" viewBox="0 0 40 40"><circle cx="20" cy="20" r="13"/><ellipse cx="20" cy="20" rx="20" ry="5" transform="rotate(-32 20 20)" stroke="#ffbd75"/><path d="M20 11a9 9 0 0 1 9 9"/></svg>Null Orbit</h1>
+<nav>
+<button id="inspect" aria-pressed="false"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 1v6m0 10v6M1 12h6m10 0h6"/></svg>Trace ray</button>
+<button id="save" aria-label="Save render as PNG" title="Save render as PNG"><svg viewBox="0 0 24 24"><path d="M3 7h4l2-3h6l2 3h4v13H3z"/><circle cx="12" cy="13" r="4"/></svg></button>
+<button id="info" aria-label="About the simulation"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v6m0-10v.5"/></svg></button>
+<button id="full" aria-label="Toggle fullscreen"><svg viewBox="0 0 24 24"><path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"/></svg></button>
+</nav></header>
+<aside id="probe" hidden>
+<div><span class="caps">Photon path</span><b id="fate"></b></div>
+<canvas width="540" height="320" id="chart" aria-label="Orbit in the ray plane"></canvas>
+<div><span id="impact"></span><span id="angle"></span></div>
+<small>Tap the image to sample a ray.</small>
+</aside>
+<div id="cross" hidden></div>
+<footer>
+<div id="status">Blood / WASM</div>
+<div class="controls">
+<button id="pause" aria-label="Pause rotation" title="Play or pause (Space)"><svg viewBox="0 0 24 24"><path id="icon" stroke-width="3" d="M8 5v14m8-14v14"/></svg></button>
+<label><span class="caps">Tilt</span><input id="tilt" type="range" min="1" max="89" value="8"><output id="degrees" for="tilt"></output></label>
+<label><span class="caps">Zoom</span><input id="zoom" type="range" min="55" max="240" value="100"><output id="scale" for="zoom"></output></label>
+<button id="reset" aria-label="Reset view" title="Reset view (R)"><svg viewBox="0 0 24 24"><path d="M4 4v6h6M4 10a8 8 0 1 1 2 8"/></svg></button>
+</div>
+<small id="hint">Drag to orbit<br>Scroll to zoom</small>
+</footer>
+<dialog id="about">
+<button aria-label="Close" onclick="this.closest('dialog').close()">✕</button>
+<span class="caps">Null Orbit / 01</span>
+<h2>Why is there a second ring?</h2>
+<p>Light from the far side of the disc curves around the black hole. Some rays wrap far enough to show the same disc again, squeezed into a thinner arc.</p>
+<p>Select <code>Trace ray</code> and tap near the bright rim. The diagram follows a photon from the right. The dashed circle marks the photon sphere at 3M. The solid circle marks the horizon at 2M.</p>
+<p>The Blood solver integrates light paths in Schwarzschild spacetime. The disc, colour, brightness and stars are artistic approximations. The plot follows the full path through the transparent disc.</p>
+<small>Space · play / pause &nbsp; R · reset &nbsp; T · trace</small>
+</dialog>
+<div id="failure" role="alert" hidden></div>
+<script>
+const encoded='{{wasm}}';
+const orbitShader=String.raw`{{orbit}}`;
+const bloomShader=String.raw`{{bloom}}`;
+{{app}}
+</script>
+</html>
